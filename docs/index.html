@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Amazon CTR Heatmap Generator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0f0f0f;
+      color: #eee;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 16px;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #e87722;
+      letter-spacing: -0.5px;
+    }
+    header p {
+      color: #888;
+      margin-top: 8px;
+      font-size: 0.95rem;
+    }
+    .card {
+      background: #1a1a1a;
+      border: 1px solid #2a2a2a;
+      border-radius: 12px;
+      padding: 28px;
+      width: 100%;
+      max-width: 560px;
+    }
+    .card + .card { margin-top: 16px; }
+    .card h2 {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #666;
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 0.88rem;
+      color: #aaa;
+      margin-bottom: 6px;
+    }
+    input[type="text"], input[type="password"], select {
+      width: 100%;
+      background: #111;
+      border: 1px solid #333;
+      border-radius: 8px;
+      color: #eee;
+      font-size: 1rem;
+      padding: 10px 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus, select:focus { border-color: #e87722; }
+    select option { background: #111; }
+    .row { display: flex; gap: 12px; margin-top: 14px; }
+    .row > * { flex: 1; }
+    button {
+      width: 100%;
+      background: #e87722;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      padding: 13px;
+      cursor: pointer;
+      margin-top: 20px;
+      transition: background 0.2s, opacity 0.2s;
+    }
+    button:hover { background: #d06010; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .token-row {
+      display: flex;
+      gap: 8px;
+    }
+    .token-row input { flex: 1; }
+    .token-row button {
+      width: auto;
+      margin: 0;
+      padding: 10px 16px;
+      font-size: 0.85rem;
+      border-radius: 8px;
+    }
+    #status-box {
+      display: none;
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+    .status-running { background: #1e2a1a; border: 1px solid #3a5a2a; color: #7cba5a; }
+    .status-done    { background: #1a2a1a; border: 1px solid #2a6a2a; color: #5adc5a; }
+    .status-error   { background: #2a1a1a; border: 1px solid #6a2a2a; color: #dc5a5a; }
+    .spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid #7cba5a;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .download-btn {
+      display: inline-block;
+      margin-top: 12px;
+      background: #22c55e;
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    .download-btn:hover { background: #16a34a; }
+    #reports-list { margin-top: 10px; }
+    .report-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid #222;
+      font-size: 0.9rem;
+    }
+    .report-item:last-child { border-bottom: none; }
+    .report-item a {
+      color: #e87722;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .report-item a:hover { text-decoration: underline; }
+    .report-meta { color: #555; font-size: 0.8rem; margin-top: 2px; }
+    .token-help {
+      font-size: 0.8rem;
+      color: #555;
+      margin-top: 8px;
+      line-height: 1.5;
+    }
+    .token-help a { color: #e87722; }
+    .badge-ok { font-size: 0.75rem; background: #1a3a1a; color: #5adc5a; padding: 2px 8px; border-radius: 10px; }
+    #token-status { margin-top: 8px; font-size: 0.82rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🔥 Amazon CTR Heatmap</h1>
+  <p>Genera una heatmap di attenzione visiva e CTR score per qualsiasi keyword su Amazon</p>
+</header>
+
+<!-- TOKEN CARD -->
+<div class="card" id="token-card">
+  <h2>🔑 Configurazione (una volta sola)</h2>
+  <label>GitHub Personal Access Token</label>
+  <div class="token-row">
+    <input type="password" id="gh-token" placeholder="github_pat_..." autocomplete="off">
+    <button onclick="saveToken()">Salva</button>
+  </div>
+  <div id="token-status"></div>
+  <p class="token-help">
+    Il token rimane solo nel tuo browser.<br>
+    Crea un token su <a href="https://github.com/settings/tokens?type=beta" target="_blank">github.com/settings/tokens</a>
+    → Fine-grained → seleziona questo repo → permesso <strong>Actions: Read and Write</strong>.
+  </p>
+</div>
+
+<!-- FORM CARD -->
+<div class="card">
+  <h2>🔍 Nuova ricerca</h2>
+  <label for="keyword">Keyword Amazon</label>
+  <input type="text" id="keyword" placeholder="es: vitamina d, collana da donna, cuffie bluetooth..."
+         onkeydown="if(event.key==='Enter')generate()">
+  <div class="row">
+    <div>
+      <label for="marketplace">Marketplace</label>
+      <select id="marketplace">
+        <option value="amazon.it" selected>🇮🇹 amazon.it</option>
+        <option value="amazon.de">🇩🇪 amazon.de</option>
+        <option value="amazon.fr">🇫🇷 amazon.fr</option>
+        <option value="amazon.es">🇪🇸 amazon.es</option>
+        <option value="amazon.com">🇺🇸 amazon.com</option>
+        <option value="amazon.co.uk">🇬🇧 amazon.co.uk</option>
+      </select>
+    </div>
+  </div>
+  <button id="gen-btn" onclick="generate()">⚡ Genera Heatmap</button>
+  <div id="status-box"></div>
+</div>
+
+<!-- REPORTS CARD -->
+<div class="card">
+  <h2>📂 Report recenti</h2>
+  <div id="reports-list"><p style="color:#555;font-size:0.85rem">Nessun report ancora generato.</p></div>
+</div>
+
+<script>
+// ── Config ─────────────────────────────────────────────────────────────────
+// SOSTITUISCI con il tuo username e nome repo
+const REPO_OWNER = 'Iacopopecchi';
+const REPO_NAME  = 'CTR-Amazon-Heat-Score';
+const WORKFLOW_FILE = 'generate_heatmap.yml';
+const PAGES_BASE = `https://${REPO_OWNER}.github.io/${REPO_NAME}`;
+
+// ── Token ──────────────────────────────────────────────────────────────────
+function saveToken() {
+  const t = document.getElementById('gh-token').value.trim();
+  if (!t) return;
+  localStorage.setItem('gh_token', t);
+  document.getElementById('gh-token').value = '';
+  showTokenStatus();
+}
+function getToken() { return localStorage.getItem('gh_token') || ''; }
+function showTokenStatus() {
+  const t = getToken();
+  const el = document.getElementById('token-status');
+  if (t) {
+    el.innerHTML = '<span class="badge-ok">✓ Token salvato</span>';
+    document.getElementById('token-card').style.borderColor = '#2a5a2a';
+  } else {
+    el.innerHTML = '<span style="color:#dc5a5a;font-size:0.82rem">⚠ Token non impostato — inseriscilo per generare report</span>';
+  }
+}
+showTokenStatus();
+
+// ── Generate ───────────────────────────────────────────────────────────────
+let pollInterval = null;
+
+async function generate() {
+  const keyword = document.getElementById('keyword').value.trim();
+  const marketplace = document.getElementById('marketplace').value;
+  const token = getToken();
+
+  if (!keyword) { alert('Inserisci una keyword'); return; }
+  if (!token)   { alert('Inserisci prima il tuo GitHub token'); return; }
+  if (REPO_OWNER === 'YOUR_GITHUB_USERNAME') {
+    alert('Modifica REPO_OWNER e REPO_NAME in index.html con i tuoi dati GitHub');
+    return;
+  }
+
+  const btn = document.getElementById('gen-btn');
+  btn.disabled = true;
+  setStatus('running', `<span class="spinner"></span>Avvio workflow per "<strong>${keyword}</strong>"...`);
+
+  // Trigger workflow_dispatch
+  const res = await fetch(
+    `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}/dispatches`,
+    {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ref: 'main', inputs: { keyword, marketplace } })
+    }
+  );
+
+  if (!res.ok) {
+    const err = await res.text();
+    setStatus('error', `Errore API GitHub (${res.status}): ${err}<br><small>Verifica che il token abbia permesso Actions:write su questo repo.</small>`);
+    btn.disabled = false;
+    return;
+  }
+
+  setStatus('running', `<span class="spinner"></span>Workflow avviato! Attendo il completamento (3-6 min)...`);
+  await new Promise(r => setTimeout(r, 8000)); // aspetta che il run appaia nell'API
+  pollForCompletion(keyword, token);
+}
+
+async function pollForCompletion(keyword, token) {
+  const maxAttempts = 60; let attempts = 0;
+  const slug = keyword.toLowerCase().replace(/\s+/g, '-');
+
+  const poll = async () => {
+    attempts++;
+    if (attempts > maxAttempts) {
+      setStatus('error', 'Timeout: il workflow ci sta mettendo troppo. Controlla la tab <a href="https://github.com/' + REPO_OWNER + '/' + REPO_NAME + '/actions" target="_blank" style="color:#e87722">Actions</a> su GitHub.');
+      document.getElementById('gen-btn').disabled = false;
+      clearInterval(pollInterval);
+      return;
+    }
+    try {
+      const r = await fetch(
+        `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/actions/runs?per_page=5`,
+        { headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json' } }
+      );
+      const data = await r.json();
+      const run = (data.workflow_runs || []).find(r =>
+        r.name.includes('Heatmap') && (r.status === 'in_progress' || r.status === 'queued' || r.status === 'completed')
+      );
+      if (!run) return;
+
+      if (run.status === 'completed') {
+        clearInterval(pollInterval);
+        if (run.conclusion === 'success') {
+          // Il report è stato committato in docs/reports/
+          const reportUrl = `${PAGES_BASE}/reports/${slug}-${run.run_number}.html`;
+          setStatus('done',
+            `✅ Report pronto per "<strong>${keyword}</strong>"!<br>
+             <a class="download-btn" href="${reportUrl}" target="_blank">⬇ Apri / Scarica Report HTML</a>`
+          );
+          addReport(keyword, reportUrl, run.run_number);
+        } else {
+          setStatus('error', `Workflow fallito (${run.conclusion}). <a href="${run.html_url}" target="_blank" style="color:#e87722">Vedi log</a>`);
+        }
+        document.getElementById('gen-btn').disabled = false;
+      } else {
+        const mins = Math.floor(attempts * 8 / 60);
+        setStatus('running', `<span class="spinner"></span>In elaborazione... (${mins > 0 ? mins + ' min' : 'avvio'})`);
+      }
+    } catch(e) { /* network error, retry */ }
+  };
+
+  pollInterval = setInterval(poll, 8000);
+}
+
+// ── UI helpers ─────────────────────────────────────────────────────────────
+function setStatus(type, html) {
+  const el = document.getElementById('status-box');
+  el.style.display = 'block';
+  el.className = `status-${type}`;
+  el.innerHTML = html;
+}
+
+function addReport(keyword, url, runNum) {
+  const list = document.getElementById('reports-list');
+  const empty = list.querySelector('p');
+  if (empty) empty.remove();
+  const reports = JSON.parse(localStorage.getItem('heatmap_reports') || '[]');
+  const entry = { keyword, url, runNum, date: new Date().toLocaleString('it-IT') };
+  reports.unshift(entry);
+  if (reports.length > 10) reports.pop();
+  localStorage.setItem('heatmap_reports', JSON.stringify(reports));
+  renderReports();
+}
+
+function renderReports() {
+  const reports = JSON.parse(localStorage.getItem('heatmap_reports') || '[]');
+  const list = document.getElementById('reports-list');
+  if (!reports.length) {
+    list.innerHTML = '<p style="color:#555;font-size:0.85rem">Nessun report ancora generato.</p>';
+    return;
+  }
+  list.innerHTML = reports.map(r => `
+    <div class="report-item">
+      <div>
+        <a href="${r.url}" target="_blank">${r.keyword}</a>
+        <div class="report-meta">#${r.runNum} · ${r.date}</div>
+      </div>
+      <a href="${r.url}" target="_blank" style="font-size:0.8rem;color:#555">apri →</a>
+    </div>
+  `).join('');
+}
+renderReports();
+</script>
+</body>
+</html>
