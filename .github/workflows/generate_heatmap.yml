@@ -1,0 +1,81 @@
+name: 🔥 Generate Amazon CTR Heatmap
+
+on:
+  workflow_dispatch:
+    inputs:
+      keyword:
+        description: 'Keyword da ricercare (es: vitamina d, collana da donna)'
+        required: true
+        type: string
+      marketplace:
+        description: 'Marketplace Amazon'
+        required: false
+        default: 'amazon.it'
+        type: choice
+        options:
+          - amazon.it
+          - amazon.de
+          - amazon.fr
+          - amazon.es
+          - amazon.com
+          - amazon.co.uk
+
+permissions:
+  contents: write   # necessario per committare il report in docs/reports/
+
+jobs:
+  generate-heatmap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install Playwright + Chromium
+        run: python -m playwright install chromium --with-deps
+
+      - name: Build Amazon URL
+        id: url
+        run: |
+          KEYWORD="${{ github.event.inputs.keyword }}"
+          MARKETPLACE="${{ github.event.inputs.marketplace }}"
+          ENCODED=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote_plus(sys.argv[1]))" "$KEYWORD")
+          SLUG=$(echo "$KEYWORD" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd '[:alnum:]-')
+          echo "url=https://${MARKETPLACE}/s?k=${ENCODED}" >> $GITHUB_OUTPUT
+          echo "slug=${SLUG}" >> $GITHUB_OUTPUT
+
+      - name: Generate CTR Heatmap
+        run: python3 amazon_heatmap.py "${{ steps.url.outputs.url }}"
+
+      - name: Publish report to GitHub Pages
+        run: |
+          SLUG="${{ steps.url.outputs.slug }}"
+          RUN_NUMBER="${{ github.run_number }}"
+          DEST="docs/reports/${SLUG}-${RUN_NUMBER}.html"
+
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          mkdir -p docs/reports
+          cp amazon_heatmap_report.html "$DEST"
+
+          git add "$DEST"
+          git commit -m "report: ${{ github.event.inputs.keyword }} (#${RUN_NUMBER})"
+          git push
+
+      - name: Upload artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatmap-${{ steps.url.outputs.slug }}-${{ github.run_number }}
+          path: amazon_heatmap_report.html
+          retention-days: 30
